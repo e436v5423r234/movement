@@ -1,0 +1,159 @@
+local Players = game:GetService("Players")
+
+local function injectPlayer(player)
+    if not player.Character then player.CharacterAdded:Wait() end
+    local gui = player:FindFirstChildOfClass("PlayerGui")
+    if not gui then return end
+
+    local source = [[
+---------------------------
+-- SETTINGS
+---------------------------
+local EDGEBUG_KEY = Enum.KeyCode.E
+local PIXELSURF_KEY = Enum.KeyCode.C
+local WALL_DISTANCE = 2.2
+local WALLSLIDE_ANGLE_MAX = 0.7
+local WALLSLIDE_FRICTION = 0.45
+local EDGEBUG_Y_DELTA = 1.25
+
+---------------------------
+-- SERVICES
+---------------------------
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local Run = game:GetService("RunService")
+
+local plr = Players.LocalPlayer
+local char = plr.Character or plr.CharacterAdded:Wait()
+local hrp = char:WaitForChild("HumanoidRootPart")
+local hum = char:WaitForChild("Humanoid")
+
+---------------------------
+-- INPUT STATE
+---------------------------
+local holdingEdgebug = false
+local holdingPixelsurf = false
+
+UIS.InputBegan:Connect(function(input, g)
+ if g then return end
+ if input.KeyCode == EDGEBUG_KEY then holdingEdgebug = true end
+ if input.KeyCode == PIXELSURF_KEY then holdingPixelsurf = true end
+end)
+
+UIS.InputEnded:Connect(function(input)
+ if input.KeyCode == EDGEBUG_KEY then holdingEdgebug = false end
+ if input.KeyCode == PIXELSURF_KEY then holdingPixelsurf = false end
+end)
+
+---------------------------
+-- UI CREATION
+---------------------------
+local screen = Instance.new("ScreenGui")
+screen.IgnoreGuiInset = true
+screen.ResetOnSpawn = false
+screen.Parent = plr:WaitForChild("PlayerGui")
+
+local function makeLabel(text, offsetY)
+ local l = Instance.new("TextLabel")
+ l.BackgroundTransparency = 1
+ l.Text = text
+ l.Font = Enum.Font.GothamBold
+ l.TextScaled = true
+ l.TextColor3 = Color3.new(1,1,1)
+ l.Size = UDim2.new(0, 100, 0, 40)
+ l.Position = UDim2.new(0.5, -50, 0.65 + offsetY, 0)
+ l.Visible = false
+ l.Parent = screen
+ return l
+end
+
+local ebLabel = makeLabel("eb", 0)
+local pxLabel = makeLabel("px", 0.07)
+
+local velLabel = makeLabel("16", 0.16)
+velLabel.Visible = true
+
+---------------------------
+-- WALL CHECK
+---------------------------
+local function getWallNormal()
+ local origin = hrp.Position
+ local dirs = {
+  hrp.CFrame.RightVector,
+  -hrp.CFrame.RightVector,
+  hrp.CFrame.LookVector,
+  -hrp.CFrame.LookVector
+ }
+
+ for _, d in ipairs(dirs) do
+  local ray = workspace:Raycast(origin, d * WALL_DISTANCE)
+  if ray then return ray.Normal end
+ end
+ return nil
+end
+
+---------------------------
+-- MAIN LOOP
+---------------------------
+local prevYVel = 0
+
+Run.RenderStepped:Connect(function()
+ local vel = hrp.Velocity
+ velLabel.Text = tostring(math.floor(vel.Magnitude))
+
+ -------------------------
+ -- EDGEBUG (HOLD E)
+ -------------------------
+ if holdingEdgebug then
+  local yDrop = math.abs(prevYVel - vel.Y)
+  if yDrop > EDGEBUG_Y_DELTA and hum.FloorMaterial == Enum.Material.Air then
+   ebLabel.Visible = true
+  else
+   ebLabel.Visible = false
+  end
+ else
+  ebLabel.Visible = false
+ end
+
+ -------------------------
+ -- PIXELSURF (HOLD C)
+ -------------------------
+ if holdingPixelsurf then
+  local normal = getWallNormal()
+  if normal then
+   local dot = math.abs(normal:Dot(Vector3.new(0,1,0)))
+   if dot < WALLSLIDE_ANGLE_MAX then
+    pxLabel.Visible = true
+
+    hrp.Velocity = Vector3.new(
+     vel.X * WALLSLIDE_FRICTION,
+     vel.Y,
+     vel.Z * WALLSLIDE_FRICTION
+    )
+   else
+    pxLabel.Visible = false
+   end
+  else
+   pxLabel.Visible = false
+  end
+ else
+  pxLabel.Visible = false
+ end
+
+ prevYVel = vel.Y
+end)
+]]
+
+    local ls = Instance.new("LocalScript")
+    ls.Name = "MovementSystem_Loadstring"
+    ls.Source = source
+    ls.Parent = gui
+end
+
+-- Inject to already loaded players (e.g. in Studio Play Solo)
+for _, plr in ipairs(Players:GetPlayers()) do
+    injectPlayer(plr)
+end
+
+-- For new players joining (if run in server mode)
+Players.PlayerAdded:Connect(injectPlayer)
